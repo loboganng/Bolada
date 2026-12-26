@@ -18,6 +18,7 @@ export function makeBody(tier, x, y, r) {
     r, rFrom: r, rTo: r, grow: 1, // grow: 0..1 enquanto a bola recém-fundida incha
     m: 1, invM: 1, invI: 1,
     age: 0, landed: false, lock: 0, dead: false, e: 0.2,
+    inert: false, // bola murcha: bate e rola como as outras, mas não se funde com nada
   };
   setRadius(b, r);
   return b;
@@ -28,6 +29,12 @@ export function setRadius(b, r) {
   b.m = r * r;
   b.invM = 1 / b.m;
   b.invI = 1 / (0.4 * b.m * r * r);
+}
+
+// As duas bolas estão encostadas? gap = folga aceita, porque em repouso elas ficam a um fio de distância.
+export function touching(a, b, gap = 0) {
+  const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r + gap;
+  return dx * dx + dy * dy < rr * rr;
 }
 
 export class World {
@@ -94,8 +101,8 @@ export class World {
         const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r;
         const d2 = dx * dx + dy * dy;
         // Fusão: basta encostar. Em repouso as bolas ficam a um fio de distância, sem sobrepor,
-        // por isso a folga MERGE_GAP.
-        if (a.tier === b.tier && d2 < (rr + MERGE_GAP) * (rr + MERGE_GAP) && a.lock <= 0 && b.lock <= 0 && !a._m && !b._m) {
+        // por isso a folga MERGE_GAP. Bola murcha (inert) fica de fora: nem duas murchas se fundem.
+        if (a.tier === b.tier && !a.inert && !b.inert && d2 < (rr + MERGE_GAP) * (rr + MERGE_GAP) && a.lock <= 0 && b.lock <= 0 && !a._m && !b._m) {
           a._m = b._m = true;
           this.merges.push([a, b]);
         }
