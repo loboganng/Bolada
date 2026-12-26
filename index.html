@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bolada 3D</title>
+<meta name="claude:search" content="Bolada é um jogo 3D de navegador em que você solta bolas esportivas dentro de um tanque de vidro e duas iguais se fundem na próxima, da bola de gude ao globo de espelhos. Visual realista de quadra de ginásio, com física, sons e placar. A partida aperta por quartos, com missões e os poderes Sacudir e Trocar. Jogo de soltar e fundir (merge game, drop and merge puzzle).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<style>
+:root {
+  /* Layout: a cena 3D ocupa a tela toda; o placar fica nos cantos, como letreiro de ginásio, e o tanque no centro. */
+  --night: #05070a;
+  --chalk: #f4f0e6;
+  --chalk-dim: rgba(244, 240, 230, .62);
+  --orange: #ff7a1a;
+  --court: #0c3a4a;
+  --alarm: #ff3b2f;
+  --hair: rgba(244, 240, 230, .18);
+  --display: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--night); color: var(--chalk); font-family: var(--body); font-weight: 500; overflow: hidden; -webkit-font-smoothing: antialiased; }
+#app { position: relative; width: 100%; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; outline: none; }
+
+#hud { position: absolute; inset: 0; pointer-events: none; padding: clamp(14px, 2.6vw, 30px); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; gap: 12px; }
+#hud button { pointer-events: auto; }
+.label { font-size: .72rem; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--chalk-dim); }
+
+/* A coluna do placar cede largura aos botões (minmax(0, 1fr) no #hud). Nada aqui quebra linha, para a altura não mudar: os pontos podem avançar sobre o espaço livre ao lado da próxima bola. */
+.board { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; text-shadow: 0 2px 18px rgba(0, 0, 0, .7); }
+.brand { font-family: var(--display); font-weight: 900; font-size: 1.15rem; letter-spacing: .32em; color: var(--orange); }
+#score { font-family: var(--display); font-weight: 900; font-size: clamp(3.4rem, 11vh, 7rem); line-height: .86; font-variant-numeric: tabular-nums; letter-spacing: .01em; display: block; margin-top: 6px; }
+.best { font-size: .86rem; font-weight: 600; color: var(--chalk-dim); letter-spacing: .04em; margin-top: 8px; }
+.best b { color: var(--chalk); font-weight: 700; font-variant-numeric: tabular-nums; }
+#combo { font-family: var(--display); font-weight: 900; font-size: 1.7rem; color: var(--orange); letter-spacing: .06em; height: 1.2em; opacity: 0; transform: translateY(6px); transition: opacity .18s, transform .18s; }
+#combo.on { opacity: 1; transform: none; }
+
+/* Quarto atual: nome, barra até o próximo e multiplicador dos pontos */
+.quarter { display: flex; align-items: center; gap: 9px; margin-top: 9px; font-size: .72rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; }
+.qbar { width: 68px; height: 3px; border-radius: 2px; background: var(--hair); overflow: hidden; flex: none; }
+.qbar i { display: block; height: 100%; background: var(--chalk); transform: scaleX(0); transform-origin: left; transition: transform .3s; }
+#qMult { font-size: .9rem; font-weight: 800; line-height: 1; letter-spacing: .02em; text-transform: none; color: var(--orange); font-variant-numeric: tabular-nums; }
+
+/* Missões: três linhas fixas (altura constante, porque o enquadramento da câmera mede este bloco em tela estreita) */
+.tasks { grid-column: 1; grid-row: 2; align-self: start; justify-self: start; display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; text-shadow: 0 2px 12px rgba(0, 0, 0, .85); }
+#missions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; width: 270px; max-width: 100%; }
+#missions li { display: flex; align-items: center; gap: 8px; height: 1.3em; font-size: .82rem; font-weight: 600; line-height: 1.3; white-space: nowrap; transition: color .3s; }
+#missions .dot { position: relative; flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--chalk-dim); transition: background .3s, border-color .3s; }
+#missions .txt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#missions .prog { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--orange); }
+#missions li.done { color: var(--chalk-dim); }
+#missions li.done .dot { background: var(--orange); border-color: var(--orange); }
+#missions li.done .dot::after { content: ""; position: absolute; left: 2px; top: 0; width: 2px; height: 4.5px; border: solid var(--night); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#missions li.flash { animation: mdone .9s ease-out; }
+@keyframes mdone { 0% { color: var(--orange); transform: translateX(6px); } 100% { transform: none; } }
+
+.side { grid-column: 2; grid-row: 1 / 3; align-self: start; display: flex; flex-direction: column; align-items: flex-end; gap: 14px; }
+.next { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.next .ring { width: 84px; height: 84px; border-radius: 50%; border: 1px solid var(--hair); background: radial-gradient(circle at 50% 35%, rgba(244, 240, 230, .10), rgba(5, 7, 10, .55) 70%); display: grid; place-items: center; }
+.next img { width: 62px; height: 62px; display: block; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .55)); }
+.tools { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.tools > div { display: flex; gap: 8px; align-items: center; }
+.btn { font: 700 .8rem/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--chalk); background: rgba(5, 7, 10, .55); border: 1px solid var(--hair); border-radius: 999px; height: 40px; min-width: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .15s, border-color .15s, transform .1s; }
+.btn:hover { background: rgba(244, 240, 230, .14); border-color: rgba(244, 240, 230, .4); }
+.btn:active { transform: scale(.96); }
+.btn:focus-visible, #again:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.btn.icon { padding: 0; width: 40px; }
+.btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.btn[disabled] { opacity: .38; cursor: default; }
+.btn .count { font-family: var(--display); font-weight: 900; font-size: 1.05rem; color: var(--orange); letter-spacing: 0; }
+/* Poderes: o fundo laranja enche conforme a recarga; borda laranja = carga cheia */
+.btn.power { position: relative; overflow: hidden; isolation: isolate; }
+.btn.power svg { display: none; }
+.btn.power .meter { position: absolute; inset: 0; z-index: -1; background: rgba(255, 122, 26, .24);transform: scaleX(0); transform-origin: left; transition: transform .25s; }
+.btn.power.full { border-color: rgba(255, 122, 26, .75); }
+.btn.power[disabled] { opacity: 1; color: rgba(244, 240, 230, .45); }
+.btn.power[disabled] .count { color: rgba(244, 240, 230, .45); }
+.btn.power.pulse { animation: ready .7s ease-out; }
+@keyframes ready { 0% { box-shadow: 0 0 0 0 rgba(255, 122, 26, .85); } 100% { box-shadow: 0 0 0 16px rgba(255, 122, 26, 0); } }
+#mute[aria-pressed="true"] .wave { display: none; }
+#mute[aria-pressed="false"] .cross { display: none; }
+
+.foot { grid-column: 1 / -1; grid-row: 3; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#hint { font-size: .92rem; font-weight: 600; color: var(--chalk); background: rgba(5, 7, 10, .6); border: 1px solid var(--hair); border-radius: 999px; padding: 9px 18px; text-align: center; transition: opacity .4s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+#hint.off { opacity: 0; }
+#evo { list-style: none; margin: 0; padding: 7px 12px; display: flex; align-items: center; gap: 4px; background: rgba(5, 7, 10, .5); border: 1px solid var(--hair); border-radius: 999px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: 100%; }
+#evo li { display: flex; align-items: center; gap: 4px; }
+#evo li + li::before { content: ""; width: 7px; height: 1px; background: var(--hair); }
+#evo img { width: clamp(18px, 4.4vw, 30px); height: clamp(18px, 4.4vw, 30px); display: block; filter: grayscale(1) brightness(.3); transition: filter .5s, transform .5s; }
+#evo li.seen img { filter: none; }
+#evo li.top img { transform: scale(1.22); filter: drop-shadow(0 0 6px rgba(255, 122, 26, .8)); }
+
+#toast { position: absolute; left: 50%; bottom: calc(clamp(14px, 2.6vw, 30px) + 60px); transform: translate(-50%, 8px); display: flex; align-items: center; gap: 12px; padding: 8px 20px 8px 8px; border-radius: 999px; background: rgba(5, 7, 10, .78); border: 1px solid rgba(255, 122, 26, .55); opacity: 0; transition: opacity .3s, transform .3s; pointer-events: none; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); white-space: nowrap; }
+#toast.on { opacity: 1; transform: translate(-50%, 0); }
+#toast img { width: 44px; height: 44px; }
+#toast.plain { padding: 10px 24px; text-align: center; }
+#toast.plain img { display: none; }
+#toast small { display: block; font-size: .66rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--orange); }
+#toast strong { font-family: var(--display); font-weight: 900; font-size: 1.5rem; letter-spacing: .04em; line-height: 1; }
+
+/* Faixa da virada de quarto, sobre o tanque */
+#banner { position: absolute; left: 50%; top: 38%; max-width: 94%; transform: translate(-50%, -50%) scale(.9); text-align: center; pointer-events: none; opacity: 0; transition: opacity .25s, transform .4s cubic-bezier(.2, .8, .2, 1); text-shadow: 0 4px 28px rgba(0, 0, 0, .9), 0 0 2px rgba(0, 0, 0, .8); z-index: 2; }
+#banner.on { opacity: 1; transform: translate(-50%, -50%); }
+#banner strong { display: block; font-family: var(--display); font-weight: 900; font-size: clamp(2.5rem, 7.5vw, 4.6rem); letter-spacing: .1em; margin-left: .1em; line-height: .95; text-transform: uppercase; white-space: nowrap; }
+#banner small { display: block; margin-top: 10px; font-size: .76rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--orange); text-wrap: balance; }
+
+.pop { position: absolute; left: 0; top: 0; font-family: var(--display); font-weight: 900; font-size: 1.7rem; color: var(--chalk); text-shadow: 0 2px 10px rgba(0, 0, 0, .8); pointer-events: none; white-space: nowrap; animation: pop 0.9s cubic-bezier(.2, .8, .2, 1) forwards; will-change: transform, opacity; }
+.pop.big { font-size: 2.5rem; color: var(--orange); }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 18% { opacity: 1; transform: translate(-50%, -90%) scale(1.12); } 100% { opacity: 0; transform: translate(-50%, -230%) scale(1); } }
+
+#loading, #over { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; }
+#loading { background: var(--night); transition: opacity .6s; z-index: 5; }
+#loading.done { opacity: 0; pointer-events: none; }
+.load { width: min(340px, 80vw); text-align: center; }
+.load h1 { font-family: var(--display); font-weight: 900; font-size: 4.2rem; letter-spacing: .26em; margin: 0 0 4px .26em; color: var(--orange); line-height: 1; }
+.load p { margin: 0 0 22px; color: var(--chalk-dim); font-weight: 600; }
+.bar { height: 3px; background: var(--hair); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--chalk); transition: width .2s; }
+#fail { color: var(--chalk); margin-top: 18px; font-weight: 600; }
+
+#over { background: radial-gradient(ellipse at center, rgba(5, 7, 10, .8), rgba(5, 7, 10, .93)); opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 4; }
+#over.on { opacity: 1; pointer-events: auto; }
+.card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 520px; }
+.card h2 { font-family: var(--display); font-weight: 900; font-size: clamp(2.6rem, 10vw, 5rem); letter-spacing: .08em; text-transform: uppercase; line-height: .9; margin: 0; text-wrap: balance; }
+.card .final { font-family: var(--display); font-weight: 900; font-size: clamp(3.4rem, 14vw, 7.5rem); line-height: .95; color: var(--orange); font-variant-numeric: tabular-nums; }
+.card .record { font-weight: 700; letter-spacing: .18em; text-transform: uppercase; font-size: .82rem; color: var(--chalk-dim); min-height: 1.2em; }
+.card .record.new { color: var(--chalk); }
+.reached { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; font-weight: 600; color: var(--chalk-dim); }
+.reached img { width: 46px; height: 46px; }
+.reached b { color: var(--chalk); }
+.card .stats { margin-bottom: 18px; font-size: .9rem; font-weight: 600; color: var(--chalk-dim); text-wrap: balance; }
+#again { font: 800 1rem/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--night); background: var(--chalk); border: 0; border-radius: 999px; padding: 18px 34px; cursor: pointer; transition: transform .12s, background .15s; }
+#again:hover { background: #fff; transform: translateY(-1px); }
+#again:active { transform: scale(.97); }
+
+@media (max-width: 620px) {
+  .brand { font-size: .95rem; }
+  #score { font-size: clamp(2.6rem, 8vh, 4rem); }
+  .next .ring { width: 62px; height: 62px; }
+  .next img { width: 46px; height: 46px; }
+  .btn { height: 36px; min-width: 36px; padding: 0 11px; font-size: .7rem; }
+  .btn.icon { width: 36px; }
+  /* tela estreita: poderes viram ícones numa linha só, e as missões ocupam a largura toda abaixo do placar */
+  .side { grid-row: 1; gap: 8px; }
+  .tools { flex-direction: row; align-items: center; }
+  .btn.power { padding: 0 9px; gap: 5px; }
+  .btn.power svg { display: block; }
+  .btn.power .lbl { display: none; }
+  .quarter { margin-top: 7px; gap: 7px; letter-spacing: .12em; }
+  .qbar { width: 44px; flex-shrink: 1; }
+  .tasks { grid-column: 1 / -1; justify-self: stretch; }
+  .tasks .label { display: none; }
+  #missions { width: 100%; gap: 2px; }
+  #missions li { font-size: .76rem; }
+  #hud { gap: 8px; }
+  #evo { gap: 2px; padding: 6px 9px; }
+  #evo li { gap: 2px; }
+  #evo li + li::before { width: 3px; }
+  #hint { font-size: .8rem; }
+}
+/* Abaixo de 360 px sobram uns 100 px ao lado dos botões: eles se aproximam, a barra do quarto sai e, se o nome ainda não couber (Prorrogação), ele encurta com reticências em vez de passar por cima dos botões. */
+@media (max-width: 359px) {
+  .tools, .tools > div { gap: 5px; }
+  .btn.power { padding: 0 7px; }
+  .qbar { display: none; }
+  #qName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop { animation-duration: .01s; }
+  #toast, #over, #loading, #combo, #banner, .qbar i, .btn.power .meter { transition: none; }
+  #missions li.flash, .btn.power.pulse { animation: none; }
+}
+</style>
+<script>
+// Carregamento à prova de falha: as fontes entram sem travar a página e,
+// se o jogo não iniciar, a tela de carregamento diz o motivo em vez de ficar parada.
+(function () {
+  var ok = false;
+  function say(title, msg) {
+    var f = document.getElementById('fail'), t = document.getElementById('loadText');
+    if (ok || !f || !t) return;
+    t.textContent = title;
+    f.hidden = false; f.textContent = msg;
+  }
+  function fail(msg) { say('Não deu para iniciar o jogo.', msg); }
+
+  var css = document.createElement('link');
+  css.rel = 'stylesheet';
+  css.href = 'https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Big+Shoulders+Display:wght@700;900&display=swap';
+  var fonts = new Promise(function (done) { css.onload = css.onerror = function () { done(); }; });
+  document.head.appendChild(css);
+
+  window.boladaLoad = { fail: fail, fonts: fonts, ready: function () { ok = true; } };
+  window.addEventListener('error', function (e) {
+    var el = e.target;
+    if (el && el.tagName === 'SCRIPT') fail('Um arquivo do jogo não carregou (' + (el.getAttribute('src') || 'script') + '). Recarregue a página.');
+    else if (el === window && e.message) fail('Detalhe do erro: ' + e.message);
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    fail('Detalhe do erro: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+  });
+  setTimeout(function () { say('Ainda carregando…', 'Está demorando mais que o normal. Se não abrir em alguns segundos, recarregue a página.'); }, 15000);
+})();
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene" tabindex="0" aria-label="Tanque de vidro com as bolas. Mova o mouse ou use as setas para mirar e clique ou aperte espaço para soltar."></canvas>
+
+  <div id="hud">
+    <div class="board">
+      <span class="brand">BOLADA</span>
+      <output id="score" aria-label="Pontos">0</output>
+      <span class="best">Recorde <b id="best">0</b></span>
+      <div class="quarter" id="quarter" title="A cada quarto os pontos valem mais e a linha de perigo fica mais rápida">
+        <b id="qName">1º quarto</b><span class="qbar" aria-hidden="true"><i id="qFill"></i></span><span id="qMult">x1</span>
+      </div>
+    </div>
+
+    <div class="tasks">
+      <span class="label" id="tasksLabel">Missões</span>
+      <ul id="missions" aria-labelledby="tasksLabel">
+        <li><i class="dot"></i><span class="txt"></span><b class="prog"></b></li>
+        <li><i class="dot"></i><span class="txt"></span><b class="prog"></b></li>
+        <li><i class="dot"></i><span class="txt"></span><b class="prog"></b></li>
+      </ul>
+      <span id="combo" aria-hidden="true"></span>
+    </div>
+
+    <div class="side">
+      <div class="next">
+        <span class="label">Próxima</span>
+        <div class="ring"><img id="nextImg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""></div>
+      </div>
+      <div class="tools">
+        <div class="powers">
+          <button class="btn power" id="shake" type="button" aria-label="Sacudir" title="Sacode o tanque (tecla S). Recarrega com fusões feitas em combo.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="5" width="8" height="14" rx="1.5"/><path d="M4.5 8.5v7M19.5 8.5v7M1.5 10.5v3M22.5 10.5v3"/></svg>
+            <span class="lbl">Sacudir</span><span class="count" id="shakes">1</span><i class="meter" id="shakeMeter"></i>
+          </button>
+          <button class="btn power" id="swap" type="button" aria-label="Trocar" title="Troca a bola pela próxima (tecla T). Recarrega depois de 8 bolas soltas.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L3 8l4 4"/><path d="M3 8h14"/><path d="M17 12l4 4-4 4"/><path d="M21 16H7"/></svg>
+            <span class="lbl">Trocar</span><i class="meter" id="swapMeter"></i>
+          </button>
+        </div>
+        <div class="utils">
+          <button class="btn icon" id="mute" type="button" aria-pressed="false" aria-label="Som" title="Som (tecla M)">
+            <svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path class="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/><path class="cross" d="M17 9l5 6M22 9l-5 6"/></svg>
+          </button>
+          <button class="btn icon" id="restart" type="button" aria-label="Recomeçar" title="Recomeçar (tecla R)">
+            <svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4v5h5"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot">
+      <div id="hint">Mova o mouse e clique para soltar. Duas bolas iguais viram a próxima.</div>
+      <ol id="evo" aria-label="Ordem das bolas"></ol>
+    </div>
+  </div>
+
+  <div id="toast" role="status"><img id="toastImg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""><div><small id="toastSmall">Nova bola</small><strong id="toastName"></strong></div></div>
+  <div id="banner" role="status"><strong id="bannerTitle"></strong><small id="bannerSub"></small></div>
+  <div id="pops" aria-hidden="true"></div>
+
+  <div id="over" role="dialog" aria-labelledby="overTitle" aria-hidden="true">
+    <div class="card">
+      <h2 id="overTitle">Fim de jogo</h2>
+      <div class="final" id="finalScore">0</div>
+      <div class="record" id="recordLine"></div>
+      <div class="reached"><img id="reachedImg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""><span>Maior bola: <b id="reachedName"></b></span></div>
+      <div class="stats" id="statsLine"></div>
+      <button id="again" type="button">Jogar de novo</button>
+    </div>
+  </div>
+
+  <div id="loading">
+    <div class="load">
+      <h1>BOLADA</h1>
+      <p id="loadText">Enchendo as bolas…</p>
+      <div class="bar"><i id="loadBar"></i></div>
+      <div id="fail" hidden></div>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
