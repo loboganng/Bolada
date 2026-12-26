@@ -16,6 +16,11 @@ export const BALLS = [
   { key: 'globo', name: 'Globo de espelhos', r: 2.50, accent: '#dfe9ff', snd: { f: 520, d: 0.3, n: 0.2 } },
 ];
 
+// A bola murcha é um obstáculo: não entra na ordem das fusões. Fica no fim do catálogo, na posição FLAT,
+// e os vetores de textura, material e miniatura seguem o catálogo inteiro.
+export const FLAT = BALLS.length;
+export const CATALOG = [...BALLS, { key: 'murcha', name: 'Bola murcha', r: 0.8, accent: '#aeb6c2', snd: { f: 150, d: 0.09, n: 0.85 } }];
+
 const FONT_DISPLAY = '"Big Shoulders Display", "Arial Narrow", Impact, sans-serif';
 const FONT_TEXT = '"Barlow", "Helvetica Neue", Arial, sans-serif';
 
@@ -51,6 +56,16 @@ const LABELS = [
   null,
   null,
   null,
+  // bola murcha: um remendo colado, com pesponto em volta
+  (g, w, h) => {
+    const box = (x, y, bw, bh, r) => { g.beginPath(); if (g.roundRect) g.roundRect(x, y, bw, bh, r); else g.rect(x, y, bw, bh); }; // navegador antigo: cantos retos
+    g.save(); g.translate(w / 4 - 34, h / 2 + 26); g.rotate(-0.2);
+    g.fillStyle = '#b9b4a6'; g.strokeStyle = 'rgba(20,20,22,.55)'; g.lineWidth = 1.5;
+    box(-30, -19, 60, 38, 9); g.fill(); g.stroke();
+    g.setLineDash([4, 4]); g.strokeStyle = 'rgba(40,36,30,.7)'; g.lineWidth = 1.2;
+    box(-24, -13, 48, 26, 5); g.stroke();
+    g.restore();
+  },
 ];
 
 const LOOK = [
@@ -65,6 +80,7 @@ const LOOK = [
   ['standard', { roughness: 0.74 }],
   ['standard', { roughness: 1, envMapIntensity: 1.25 }],
   ['standard', { roughness: 1, metalness: 1, envMapIntensity: 1.7 }],
+  ['standard', { roughness: 0.9, envMapIntensity: 0.55 }],
 ];
 
 function toCanvas(img) {
@@ -100,13 +116,13 @@ function makeMaterial(tier, baked, aniso) {
   return new THREE.MeshPhysicalMaterial(opts);
 }
 
-// Calcula as 11 texturas em paralelo (Web Workers). Se o navegador não deixar criar workers,
+// Calcula as 12 texturas (11 bolas e a murcha) em paralelo (Web Workers). Se o navegador não deixar criar workers,
 // faz tudo aqui mesmo, uma por vez.
 export function buildMaterials(aniso, onProgress) {
-  const order = [4, 9, 8, 5, 7, 2, 6, 10, 1, 3, 0]; // as mais pesadas primeiro
-  const mats = new Array(BALLS.length);
+  const order = [4, 9, 11, 5, 8, 2, 1, 7, 6, 0, 10, 3]; // as mais pesadas primeiro
+  const mats = new Array(CATALOG.length);
   let done = 0;
-  const finish = (tier, baked) => { mats[tier] = makeMaterial(tier, baked, aniso); done++; onProgress(done / BALLS.length); };
+  const finish = (tier, baked) => { mats[tier] = makeMaterial(tier, baked, aniso); done++; onProgress(done / CATALOG.length); };
   const pause = () => new Promise((r) => setTimeout(r, 0));
   const local = async (queue) => { for (const tier of queue) { finish(tier, bakeBall(tier)); await pause(); } return mats; };
 
@@ -132,7 +148,7 @@ export function buildMaterials(aniso, onProgress) {
       w.onmessage = (e) => {
         if (failed) return;
         finish(e.data.tier, e.data.out);
-        if (done === BALLS.length) { clearTimeout(guard); stop(); resolve(mats); } else feed(w);
+        if (done === CATALOG.length) { clearTimeout(guard); stop(); resolve(mats); } else feed(w);
       };
       w.onerror = fallback; w.onmessageerror = fallback;
       feed(w);

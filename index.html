@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bolada 3D</title>
-<meta name="claude:search" content="Bolada é um jogo 3D de navegador em que você solta bolas esportivas dentro de um tanque de vidro e duas iguais se fundem na próxima, da bola de gude ao globo de espelhos. Visual realista de quadra de ginásio, com física, sons e placar. A partida aperta por quartos, com missões e os poderes Sacudir e Trocar. Jogo de soltar e fundir (merge game, drop and merge puzzle).">
+<meta name="claude:search" content="Bolada é um jogo 3D de navegador em que você solta bolas esportivas dentro de um tanque de vidro e duas iguais se fundem na próxima, da bola de gude ao globo de espelhos. Visual realista de quadra de ginásio, com física, sons e placar. A partida aperta por quartos, com missões, os poderes Sacudir e Trocar, bolas murchas que atrapalham e um desafio do dia com a mesma sequência de bolas para todo mundo. Jogo de soltar e fundir (merge game, drop and merge puzzle).">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <style>
@@ -22,6 +22,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 body { background: var(--night); color: var(--chalk); font-family: var(--body); font-weight: 500; overflow: hidden; -webkit-font-smoothing: antialiased; }
 #app { position: relative; width: 100%; height: 100%; overflow: hidden; user-select: none; -webkit-user-select: none; }
@@ -34,6 +35,22 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 /* A coluna do placar cede largura aos botões (minmax(0, 1fr) no #hud). Nada aqui quebra linha, para a altura não mudar: os pontos podem avançar sobre o espaço livre ao lado da próxima bola. */
 .board { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 2px; white-space: nowrap; text-shadow: 0 2px 18px rgba(0, 0, 0, .7); }
 .brand { font-family: var(--display); font-weight: 900; font-size: 1.15rem; letter-spacing: .32em; color: var(--orange); }
+/* Etiqueta do modo, ao lado do nome do jogo. Vazada = convite para o desafio do dia (ponto laranja: ainda não jogado hoje; ponto com visto: feito). Preenchida = desafio em andamento, e o x volta ao jogo livre. A margem negativa mantém a altura da linha, que entra na conta do enquadramento da câmera. */
+.brandRow { display: flex; align-items: center; gap: 10px; }
+.chip { position: relative; flex: none; height: 24px; margin: -5px 0; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; font: 700 .64rem/1 var(--body); letter-spacing: .14em; text-transform: uppercase; text-shadow: none; white-space: nowrap; color: var(--chalk); background: rgba(5, 7, 10, .55); border: 1px solid var(--hair); border-radius: 999px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .15s, border-color .15s, color .15s; }
+.chip::after { content: ""; position: absolute; inset: -9px -4px; } /* área de toque maior que o desenho */
+.chip:hover { background: rgba(244, 240, 230, .14); border-color: rgba(244, 240, 230, .4); }
+.chip:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+.chip .pip { position: relative; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--orange); }
+.chip.due .pip { animation: due 2s ease-in-out infinite; }
+@keyframes due { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 122, 26, .7); } 60% { box-shadow: 0 0 0 5px rgba(255, 122, 26, 0); } }
+.chip.done .pip { width: 10px; height: 10px; }
+.chip.done .pip::after { content: ""; position: absolute; left: 3.2px; top: 1.4px; width: 2px; height: 4.5px; border: solid var(--night); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.chip .x { display: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.chip.on { color: var(--night); background: var(--orange); border-color: var(--orange); padding: 0 8px 0 10px; }
+.chip.on:hover { background: #ff9440; border-color: #ff9440; }
+.chip.on .pip { display: none; }
+.chip.on .x { display: block; }
 #score { font-family: var(--display); font-weight: 900; font-size: clamp(3.4rem, 11vh, 7rem); line-height: .86; font-variant-numeric: tabular-nums; letter-spacing: .01em; display: block; margin-top: 6px; }
 .best { font-size: .86rem; font-weight: 600; color: var(--chalk-dim); letter-spacing: .04em; margin-top: 8px; }
 .best b { color: var(--chalk); font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -63,6 +80,7 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 .next { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .next .ring { width: 84px; height: 84px; border-radius: 50%; border: 1px solid var(--hair); background: radial-gradient(circle at 50% 35%, rgba(244, 240, 230, .10), rgba(5, 7, 10, .55) 70%); display: grid; place-items: center; }
 .next img { width: 62px; height: 62px; display: block; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .55)); }
+.next.flat .ring { border-style: dashed; border-color: rgba(244, 240, 230, .5); } /* a próxima é uma bola murcha */
 .tools { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .tools > div { display: flex; gap: 8px; align-items: center; }
 .btn { font: 700 .8rem/1 var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--chalk); background: rgba(5, 7, 10, .55); border: 1px solid var(--hair); border-radius: 999px; height: 40px; min-width: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .15s, border-color .15s, transform .1s; }
@@ -123,9 +141,10 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 .bar i { display: block; height: 100%; width: 0; background: var(--chalk); transition: width .2s; }
 #fail { color: var(--chalk); margin-top: 18px; font-weight: 600; }
 
-#over { background: radial-gradient(ellipse at center, rgba(5, 7, 10, .8), rgba(5, 7, 10, .93)); opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 4; }
+#over { background: radial-gradient(ellipse at center, rgba(5, 7, 10, .8), rgba(5, 7, 10, .93)); opacity: 0; pointer-events: none; transition: opacity .5s; z-index: 4; overflow-y: auto; place-items: start center; }
 #over.on { opacity: 1; pointer-events: auto; }
-.card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 520px; }
+/* margem automática: centraliza o cartão quando sobra altura e, em tela baixa, deixa rolar desde o topo */
+.card { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; max-width: 520px; margin: auto 0; }
 .card h2 { font-family: var(--display); font-weight: 900; font-size: clamp(2.6rem, 10vw, 5rem); letter-spacing: .08em; text-transform: uppercase; line-height: .9; margin: 0; text-wrap: balance; }
 .card .final { font-family: var(--display); font-weight: 900; font-size: clamp(3.4rem, 14vw, 7.5rem); line-height: .95; color: var(--orange); font-variant-numeric: tabular-nums; }
 .card .record { font-weight: 700; letter-spacing: .18em; text-transform: uppercase; font-size: .82rem; color: var(--chalk-dim); min-height: 1.2em; }
@@ -133,8 +152,17 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 .reached { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; font-weight: 600; color: var(--chalk-dim); }
 .reached img { width: 46px; height: 46px; }
 .reached b { color: var(--chalk); }
-.card .stats { margin-bottom: 18px; font-size: .9rem; font-weight: 600; color: var(--chalk-dim); text-wrap: balance; }
-#again { font: 800 1rem/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--night); background: var(--chalk); border: 0; border-radius: 999px; padding: 18px 34px; cursor: pointer; transition: transform .12s, background .15s; }
+.card .streak { font-size: .84rem; font-weight: 700; letter-spacing: .04em; color: var(--chalk); }
+.card .stats { font-size: .9rem; font-weight: 600; color: var(--chalk-dim); text-wrap: balance; }
+/* "Quase lá": o que faltou por menos na partida */
+.near { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 12px; padding: 9px 20px 10px; border: 1px solid rgba(255, 122, 26, .45); border-radius: 16px; background: rgba(255, 122, 26, .09); }
+.near small { font-size: .66rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: var(--orange); }
+.near span { font-size: .95rem; font-weight: 700; color: var(--chalk); text-wrap: balance; }
+.card .alt { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+#shareBox { width: min(340px, 100%); margin-top: 10px; padding: 10px 12px; font: 600 .82rem/1.45 var(--body); color: var(--chalk); background: rgba(5, 7, 10, .7); border: 1px solid var(--hair); border-radius: 12px; resize: none; user-select: text; -webkit-user-select: text; }
+#shareBox:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.card .note { min-height: 1.3em; margin-top: 4px; font-size: .8rem; font-weight: 600; color: var(--chalk-dim); text-wrap: balance; }
+#again { margin-top: 18px; font: 800 1rem/1 var(--body); letter-spacing: .16em; text-transform: uppercase; color: var(--night); background: var(--chalk); border: 0; border-radius: 999px; padding: 18px 34px; cursor: pointer; transition: transform .12s, background .15s; }
 #again:hover { background: #fff; transform: translateY(-1px); }
 #again:active { transform: scale(.97); }
 
@@ -169,11 +197,15 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
   .btn.power { padding: 0 7px; }
   .qbar { display: none; }
   #qName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* a etiqueta do modo aperta um pouco para caber com folga entre o nome do jogo e a palavra "Próxima" */
+  .brandRow { gap: 7px; }
+  .chip { letter-spacing: .08em; padding: 0 8px 0 7px; gap: 5px; }
+  .chip.on { padding: 0 7px 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pop { animation-duration: .01s; }
   #toast, #over, #loading, #combo, #banner, .qbar i, .btn.power .meter { transition: none; }
-  #missions li.flash, .btn.power.pulse { animation: none; }
+  #missions li.flash, .btn.power.pulse, .chip.due .pip { animation: none; }
 }
 </style>
 <script>
@@ -220,9 +252,12 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
 
   <div id="hud">
     <div class="board">
-      <span class="brand">BOLADA</span>
+      <div class="brandRow">
+        <span class="brand">BOLADA</span>
+        <button class="chip due" id="daily" type="button" aria-pressed="false" aria-label="Jogar o desafio do dia"><i class="pip" aria-hidden="true"></i><span><span id="dailyLbl">Desafio</span><span class="rest" id="dailyMore"> do dia</span></span><svg class="x" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>
+      </div>
       <output id="score" aria-label="Pontos">0</output>
-      <span class="best">Recorde <b id="best">0</b></span>
+      <span class="best"><span id="bestLbl">Recorde</span> <b id="best">0</b></span>
       <div class="quarter" id="quarter" title="A cada quarto os pontos valem mais e a linha de perigo fica mais rápida">
         <b id="qName">1º quarto</b><span class="qbar" aria-hidden="true"><i id="qFill"></i></span><span id="qMult">x1</span>
       </div>
@@ -239,7 +274,7 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
     </div>
 
     <div class="side">
-      <div class="next">
+      <div class="next" id="nextBox">
         <span class="label">Próxima</span>
         <div class="ring"><img id="nextImg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""></div>
       </div>
@@ -280,9 +315,17 @@ body { background: var(--night); color: var(--chalk); font-family: var(--body); 
       <h2 id="overTitle">Fim de jogo</h2>
       <div class="final" id="finalScore">0</div>
       <div class="record" id="recordLine"></div>
+      <div class="streak" id="streakLine" hidden></div>
       <div class="reached"><img id="reachedImg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""><span>Maior bola: <b id="reachedName"></b></span></div>
       <div class="stats" id="statsLine"></div>
+      <div class="near" id="nearLine" hidden><small id="nearTag">Quase lá</small><span id="nearText"></span></div>
       <button id="again" type="button">Jogar de novo</button>
+      <div class="alt">
+        <button class="btn" id="copy" type="button" hidden>Copiar resultado</button>
+        <button class="btn" id="overMode" type="button">Desafio do dia</button>
+      </div>
+      <textarea id="shareBox" rows="4" readonly hidden aria-label="Resultado do desafio do dia, para copiar"></textarea>
+      <div class="note" id="copyNote" role="status"></div>
     </div>
   </div>
 

@@ -324,7 +324,58 @@ function texDisco() {
   }, { relief: D, rough: true });
 }
 
-const TEX = [texMarble, texPingPong, texGolf, texEight, texTennis, texBaseball, texVolley, texSoccer, texBasket, texBowling, texDisco];
+// ---------------------------------------------------------------- a bola murcha (obstáculo, fora da ordem das fusões)
 
+// Amassados: direção do centro, abertura (ângulo em radianos) e o quanto a calota virou para dentro (0..1).
+// O primeiro fica de lado, para aparecer no contorno da bola; o segundo, de frente; o terceiro, atrás.
+const DENTS = [[-0.55, 0.75, 0.35, 0.68, 0.85], [0.5, -0.45, 0.74, 0.42, 0.7], [0.3, -0.3, -0.9, 0.6, 0.8]].map(([x, y, z, ap, k]) => {
+  const l = Math.hypot(x, y, z);
+  return [x / l, y / l, z / l, ap, 2 * (1 - Math.cos(ap)) * k];
+});
+
+// Quanto a superfície afunda em cada direção, em fração do raio (0 = esfera cheia). A malha da bola murcha em main.js
+// usa esta mesma conta, então o desenho da textura e o contorno da bola coincidem.
+export function flatDent(x, y, z) {
+  let s = 0;
+  for (const d of DENTS) {
+    const t = Math.acos(Math.max(-1, Math.min(1, x * d[0] + y * d[1] + z * d[2]))) / d[3];
+    if (t < 1) s += d[4] * (1 - t * t);
+  }
+  return s;
+}
+
+function texFlat() {
+  const vx = 0.42, vy = 0.42, vz = 0.804; // válvula, na frente e para cima
+  return bake(1024, 512, (x, y, z, o) => {
+    let inside = 0, rim = 0;
+    for (const d of DENTS) {
+      const t = Math.acos(Math.max(-1, Math.min(1, x * d[0] + y * d[1] + z * d[2]))) / d[3];
+      inside = Math.max(inside, 1 - sm(0.8, 1.0, t));
+      rim = Math.max(rim, 1 - sm(0.0, 0.09, Math.abs(t - 1)));
+    }
+    // rugas: linhas finas onde o ruído cruza o meio, mais marcadas dentro e na borda dos amassados
+    const f1 = Math.abs(fbm(x * 4.6 + 2.3, y * 4.6 + 7.1, z * 4.6 + 4.4, 3) - 0.5), f2 = Math.abs(fbm(x * 9.5 + 8.2, y * 9.5 + 1.3, z * 9.5 + 6.6, 2) - 0.5);
+    const fold = Math.max(1 - sm(0.0, 0.035, f1), (1 - sm(0.0, 0.03, f2)) * 0.6) * (0.18 + 0.82 * Math.max(inside, rim));
+    const grain = vnoise(x * 110, y * 110, z * 110) * 0.5 + vnoise(x * 240, y * 240, z * 240) * 0.5;
+    const tone = fbm(x * 2.1 + 4, y * 2.1, z * 2.1 + 9, 4);
+    // gomos apagados de bola de borracha: três voltas completas, um pouco giradas para não cruzarem bem na frente
+    const gx = 0.8 * x + 0.36 * y - 0.48 * z, gy = -0.28 * x + 0.93 * y + 0.23 * z, gz = 0.53 * x - 0.05 * y + 0.85 * z;
+    // os três eixos não têm comprimento exatamente 1: sem o limite, asin daria NaN num ponto da frente da bola
+    const lat = (v) => Math.abs(Math.asin(Math.max(-1, Math.min(1, v))));
+    const seam = 1 - sm(0.014, 0.03, Math.min(lat(gx), lat(gy), lat(gz)));
+    const va = Math.acos(Math.min(1, x * vx + y * vy + z * vz));
+    const valve = 1 - sm(0.035, 0.045, va), ring = (1 - sm(0.06, 0.07, va)) * (1 - valve);
+    let c = (0.4 + 0.22 * tone) * (0.9 + 0.1 * grain);
+    c *= 1 - 0.34 * inside;                                    // fundo do amassado fica na sombra
+    c = mix(c, 0.2, seam * 0.6); c = mix(c, 0.15, fold * 0.55); c = mix(c, 0.13, rim * 0.5);
+    c = mix(c, 0.3, ring * 0.7); c = mix(c, 0.05, valve);
+    o[0] = c * 0.97; o[1] = c; o[2] = c * 1.05;               // cinza levemente frio
+    o[3] = 0.55 + 0.1 * grain - 0.4 * fold - 0.22 * seam - 0.3 * rim - 0.35 * valve + 0.1 * ring;
+  }, { relief: 0.03 });
+}
+
+const TEX = [texMarble, texPingPong, texGolf, texEight, texTennis, texBaseball, texVolley, texSoccer, texBasket, texBowling, texDisco, texFlat];
+
+// tier = posição no catálogo de textures.js (0 a 10 = as bolas da ordem das fusões, 11 = bola murcha).
 // Devolve { color, normal?, rough? }, cada um como { data, w, h } (pixels RGBA).
 export function bakeBall(tier) { return TEX[tier](); }

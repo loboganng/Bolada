@@ -106,6 +106,16 @@ export class Sound {
   // Trocar: dois estalos cruzados
   swap() { if (this.ctx) { this._tone('triangle', 620, 380, 0.07, 0.12); this._tone('triangle', 380, 620, 0.08, 0.12, 0.07); this._noise(1800, 0.9, 0.05, 0.05); } }
 
+  // Bola murcha estourando: chiado de ar escapando e um "pof" grave
+  puff() {
+    if (!this.ctx) return;
+    this._noise(5200, 0.7, 0.34, 0.15, 0, 'highpass'); this._noise(900, 0.9, 0.11, 0.2);
+    this._tone('sine', 170, 55, 0.18, 0.26);
+  }
+
+  // Bola murcha chegando na fila: dois tons que caem
+  sag() { if (this.ctx) { this._tone('triangle', 330, 247, 0.16, 0.08); this._tone('triangle', 247, 165, 0.24, 0.08, 0.13); } }
+
   over() {
     if (!this.ctx) return;
     [9, 7, 4, 0, -5].forEach((s, i) => this._tone('triangle', 330 * Math.pow(2, s / 12), 330 * Math.pow(2, s / 12), 0.42, 0.18, i * 0.15));
